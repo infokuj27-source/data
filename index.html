@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Akses My Data</title>
+  <style>
+    :root {
+      --bg: #f3f5f7; --surface: #ffffff; --text: #1b2733; --muted: #5b6b7a;
+      --accent: #1f5fbf; --accent-text: #ffffff; --border: #d8dee4;
+      --ok: #1a7f45; --warn: #b45309;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12171c; --surface: #1b232b; --text: #e8edf2; --muted: #9aa8b5;
+        --accent: #5b9bff; --accent-text: #0b1118; --border: #2c3742;
+        --ok: #4cc27f; --warn: #f0a04b;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
+      background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main, dialog {
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-radius: 12px;
+    }
+    main { width: 100%; max-width: 460px; padding: 32px 28px; text-align: center; }
+    h1 { margin: 0 0 20px; font-size: 1.5rem; letter-spacing: 0.04em; }
+    .username { margin: 0 0 28px; color: var(--muted); }
+    .username strong { color: var(--text); }
+    .button {
+      display: inline-block; padding: 12px 28px; border: 0; cursor: pointer;
+      background: var(--accent); color: var(--accent-text);
+      border-radius: 8px; text-decoration: none; font: inherit; font-weight: 600; text-align: center;
+    }
+    .button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .button:focus-visible, .item:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+    .button:disabled { opacity: .6; cursor: wait; }
+
+    /* daftar isi folder */
+    #list { text-align: left; margin-top: 8px; }
+    #list h2 { font-size: 1.05rem; margin: 20px 0 8px; }
+    #list h2:first-child { margin-top: 0; }
+    .item {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      width: 100%; padding: 12px 14px; margin-bottom: 8px;
+      background: transparent; color: var(--text); font: inherit; text-align: left;
+      border: 1px solid var(--border); border-radius: 8px; text-decoration: none; cursor: pointer;
+    }
+    .item small { color: var(--muted); white-space: nowrap; }
+    .item.locked small { color: var(--warn); }
+
+    dialog { width: min(92vw, 380px); padding: 28px 24px; text-align: center; }
+    dialog::backdrop { background: rgba(0,0,0,.5); }
+    dialog h2 { margin: 0 0 10px; font-size: 1.2rem; }
+    dialog p { margin: 0 0 18px; color: var(--muted); line-height: 1.5; }
+    dialog .actions { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+    .state-ok h2 { color: var(--ok); }
+    .state-wait h2 { color: var(--warn); }
+    .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; color: var(--text); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>AKSES MY DATA</h1>
+    <p class="username">username : <strong>Mmeri@123</strong></p>
+    <button class="button" id="accessBtn" type="button">Akses Data</button>
+    <div id="list" hidden></div>
+  </main>
+
+  <dialog id="dlg"><div id="dlgBody"></div></dialog>
+
+  <script>
+    // ====== PENGATURAN (ubah di sini) ======
+    var CONFIG = {
+      whatsapp: "6281337416410",
+      email: "jayadeatafani@gmail.com",
+      // Opsional: endpoint Formspree agar email terkirim otomatis. Kosongkan jika belum punya.
+      formspree: "https://formspree.io/f/mljndqve",
+      approvedFile: "approved.json",
+      // Opsional: link CSV dari Google Sheets (File > Bagikan > Publikasikan ke web > CSV).
+      // Jika diisi, izin dibaca dari Google Sheets (tanpa GitHub). Kosongkan untuk pakai approved.json.
+      approvedSheet: "https://docs.google.com/spreadsheets/d/e/2PACX-1vTR3FEDej9QCnuRz_2BLCvAn6jBDzZSJCGDxQzR-W6VztBHH7Po7LEqSFN9d9NlO0iLZ79Tx9s6L8A-/pub?gid=0&single=true&output=csv"
+    };
+
+    // Struktur data. Ganti nama, id, dan link sesuai isi Drive Anda.
+    // "id" dipakai di approved.json, jadi gunakan huruf kecil tanpa spasi.
+    var ROOT = {
+      id: "utsms",
+      name: "utsms",
+      link: "https://drive.google.com/drive/folders/1Hs5QX1oHEi6tHVTV72qBRApcSgXzLI-m?usp=sharing",
+      files: [],
+      folders: [
+        { id: "rfk", name: "RFK", link: "https://drive.google.com/drive/folders/1FPIRa6NbCkNR7i77VmYm5nnwZLpgE8o7?usp=sharing" },
+        { id: "laporan-bulanan", name: "Laporan Bulanan", link: "https://drive.google.com/drive/folders/18t31idZ0-tz8aUvO43SHjXnJVJjrMiL4?usp=sharing" }
+      ]
+    };
+    // =======================================
+
+    var dlg = document.getElementById("dlg");
+    var body = document.getElementById("dlgBody");
+    var btn = document.getElementById("accessBtn");
+    var list = document.getElementById("list");
+    var currentTarget = null;
+
+    function getId() {
+      var id = null;
+      try { id = localStorage.getItem("visitorId"); } catch (e) {}
+      if (!id) {
+        id = Math.random().toString(36).slice(2, 8).toUpperCase();
+        try { localStorage.setItem("visitorId", id); } catch (e) {}
+      }
+      return id;
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"]/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+      });
+    }
+
+    function msgText(id, t) {
+      return "Halo, saya minta izin akses data \"" + t.name + "\" (" + t.id + "). Kode saya: " + id;
+    }
+    function waLink(id, t) {
+      return "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent(msgText(id, t));
+    }
+    function mailLink(id, t) {
+      return "mailto:" + CONFIG.email + "?subject=" + encodeURIComponent("Minta izin akses: " + t.name) +
+        "&body=" + encodeURIComponent(msgText(id, t));
+    }
+
+    // Mengembalikan daftar id folder yang sudah diizinkan untuk kode ini
+    async function getApproved(id) {
+      try {
+        if (CONFIG.approvedSheet) {
+          var url = CONFIG.approvedSheet + (CONFIG.approvedSheet.indexOf("?") === -1 ? "?" : "&") + "t=" + Date.now();
+          var rs = await fetch(url, { cache: "no-store" });
+          if (!rs.ok) return [];
+          var out = [];
+          (await rs.text()).split(/\r?\n/).forEach(function (line) {
+            var c = line.split(",").map(function (x) { return x.replace(/^"|"$/g, "").trim(); });
+            if (c[0] && c[0].toUpperCase() === id.toUpperCase() && c[1]) {
+              c[1].split(/[;\s]+/).forEach(function (f) { if (f) out.push(f.toLowerCase()); });
+            }
+          });
+          return out;
+        }
+        var r = await fetch(CONFIG.approvedFile + "?t=" + Date.now(), { cache: "no-store" });
+        if (!r.ok) return [];
+        var data = await r.json();
+        var mine = data.approved && data.approved[id];
+        return Array.isArray(mine) ? mine : [];
+      } catch (e) { return []; }
+    }
+    async function hasAccess(id, target) {
+      return (await getApproved(id)).indexOf(target.id) !== -1;
+    }
+
+    function render(cls, html) {
+      body.className = cls;
+      body.innerHTML = html;
+      if (!dlg.open) dlg.showModal();
+    }
+    function closeDlg() { dlg.close(); }
+
+    function showApproved(t) {
+      render("state-ok",
+        "<h2>Akses data diizinkan</h2>" +
+        "<p>Anda sudah mendapat izin untuk membuka <strong>" + esc(t.name) + "</strong>.</p>" +
+        '<div class="actions">' +
+        '<a class="button" href="' + esc(t.link) + '" target="_blank" rel="noopener">Buka ' + esc(t.name) + '</a>' +
+        '<button class="button secondary" type="button" id="closeBtn">Tutup</button></div>');
+      document.getElementById("closeBtn").onclick = closeDlg;
+    }
+
+    function showDenied(id, t) {
+      currentTarget = t;
+      render("state-deny",
+        "<h2>Anda belum punya izin akses</h2>" +
+        "<p>Untuk membuka <strong>" + esc(t.name) + "</strong>, kirim permintaan izin ke pemilik data.</p>" +
+        '<div class="actions">' +
+        '<button class="button" type="button" id="reqBtn">Minta izin akses</button>' +
+        '<button class="button secondary" type="button" id="closeBtn">Tutup</button></div>');
+      document.getElementById("closeBtn").onclick = closeDlg;
+      document.getElementById("reqBtn").onclick = function () { sendRequest(id, t); };
+    }
+
+    function showSent(id, t) {
+      var emailPart = CONFIG.formspree ? "" :
+        '<a class="button secondary" href="' + mailLink(id, t) + '">Kirim juga lewat email</a>';
+      render("state-wait",
+        "<h2>Permintaan dikirim</h2>" +
+        '<p>Akses: <strong>' + esc(t.name) + '</strong><br>Kode Anda: <span class="code">' + esc(id) + "</span><br>" +
+        "Tunggu sampai pemilik menyetujui, lalu klik Cek status.</p>" +
+        '<div class="actions">' +
+        '<a class="button secondary" href="' + waLink(id, t) + '" target="_blank" rel="noopener">Kirim ulang lewat WhatsApp</a>' +
+        emailPart +
+        '<button class="button" type="button" id="checkBtn">Cek status</button>' +
+        '<button class="button secondary" type="button" id="closeBtn">Tutup</button></div>');
+      document.getElementById("closeBtn").onclick = closeDlg;
+      document.getElementById("checkBtn").onclick = function () { checkStatus(id, t); };
+    }
+
+    function sendRequest(id, t) {
+      window.open(waLink(id, t), "_blank", "noopener");
+      if (CONFIG.formspree) {
+        fetch(CONFIG.formspree, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ pesan: "Permintaan izin akses data", akses: t.name, id_folder: t.id, kode: id })
+        }).catch(function () {});
+      }
+      showSent(id, t);
+    }
+
+    async function checkStatus(id, t) {
+      var b = document.getElementById("checkBtn");
+      if (b) { b.disabled = true; b.textContent = "Memeriksa..."; }
+      if (await hasAccess(id, t)) {
+        showApproved(t);
+        if (t.id === ROOT.id) showList(id);
+      } else if (b) { b.disabled = false; b.textContent = "Belum disetujui, cek lagi"; }
+    }
+
+    // Tampilkan isi folder utama: file langsung bisa dibuka, subfolder dicek satu per satu
+    async function showList(id) {
+      var granted = await getApproved(id);
+      var html = '<a class="button" style="display:block" href="' + esc(ROOT.link) + '" target="_blank" rel="noopener">Buka folder ' + esc(ROOT.name) + "</a>";
+      if (ROOT.files.length) {
+        html += "<h2>File</h2>";
+        ROOT.files.forEach(function (f) {
+          html += '<a class="item" href="' + esc(f.link) + '" target="_blank" rel="noopener"><span>' + esc(f.name) + "</span><small>Buka</small></a>";
+        });
+      }
+      html += "<h2>Folder di dalam " + esc(ROOT.name) + "</h2>";
+      ROOT.folders.forEach(function (f, i) {
+        var ok = granted.indexOf(f.id) !== -1;
+        html += '<button type="button" class="item' + (ok ? "" : " locked") + '" data-i="' + i + '"><span>' + esc(f.name) +
+          "</span><small>" + (ok ? "Diizinkan" : "Perlu izin") + "</small></button>";
+      });
+      list.innerHTML = html;
+      list.hidden = false;
+      btn.hidden = true;
+      list.querySelectorAll("button.item").forEach(function (el) {
+        el.onclick = async function () {
+          var f = ROOT.folders[Number(el.getAttribute("data-i"))];
+          if (await hasAccess(id, f)) showApproved(f); else showDenied(id, f);
+        };
+      });
+    }
+
+    btn.addEventListener("click", async function () {
+      var id = getId();
+      btn.disabled = true;
+      var ok = await hasAccess(id, ROOT);
+      btn.disabled = false;
+      if (ok) showList(id); else showDenied(id, ROOT);
+    });
+  </script>
+</body>
+</html>
